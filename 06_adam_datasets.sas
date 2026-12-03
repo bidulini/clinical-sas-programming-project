@@ -1,0 +1,110 @@
+DATA adsl;
+	set dm;
+RUN;
+
+PROC CONTENTS DATA=adsl;
+run;
+
+PROC PRINT DATA=adsl;
+run;
+
+DATA exposure;
+	LENGTH USUBJID $8 EXTRT $10;
+	INPUT USUBJID $ EXTRT $ EXDOSE;
+	DATALINES;
+SUBJ-001 Drug 10
+SUBJ-002 Placebo 0
+SUBJ-003 Drug 10
+SUBJ-004 Placebo 0
+SUBJ-005 Drug 10
+SUBJ-006 Placebo 0
+SUBJ-007 Drug 10
+SUBJ-008 Placebo 0
+SUBJ-009 Drug 10
+SUBJ-010 Placebo 0
+SUBJ-011 Drug 10
+SUBJ-012 Placebo 0
+	;
+RUN;
+	
+PROC CONTENTS DATA=exposure;
+run;
+
+PROC PRINT DATA=exposure;
+run;
+
+PROC SQL;
+    CREATE TABLE adsl_new AS
+    SELECT a.*,
+    		e.EXTRT,
+    		e.EXDOSE,
+    		CASE	
+    			WHEN MISSING(e.EXTRT) THEN ""
+    			ELSE "Y"
+    		END AS SAFFL
+    	FROM dm AS a
+    	LEFT JOIN exposure AS e	
+    		ON a.USUBJID=e.USUBJID;
+QUIT;
+
+PROC PRINT DATA=adsl_new;
+RUN;
+
+DATA adsl_final;
+	SET adsl_new;
+	ITTFL="Y";
+RUN;
+
+PROC FREQ DATA=adsl_final;
+	TABLES ITTFL SAFFL;
+RUN;
+
+PROC SQL;
+	SELECT * 
+	FROM adsl_final
+	WHERE SAFFL="N" AND ITTFL="Y";
+QUIT;
+
+PROC SQL;
+	CREATE TABLE ADAE AS
+	SELECT e.USUBJID, e.AETERM, e.AESEV, e.AESER, e.AEREL, f.ARM, f.ACTARM, f.SAFFL, f.ITTFL
+	FROM ae as e
+	INNER JOIN adsl_final as f
+	ON e.USUBJID=f.USUBJID;
+QUIT;
+
+PROC CONTENTS DATA=adae;
+run;
+
+PROC PRINT DATA=adae;
+run;
+
+PROC FREQ DATA=adae;
+	tables ARM*AETERM;
+RUN;
+
+PROC FREQ DATA=adae;
+	TABLES ARM*AESEV;
+RUN;
+
+PROC SQL;
+	SELECT ARM,
+	COUNT(DISTINCT USUBJID) AS N_SUBJECTS
+	FROM adae
+	GROUP BY ARM;
+QUIT;
+
+PROC SQL;
+	CREATE TABLE ae_counts AS
+	SELECT e.ARM, 
+	COUNT(DISTINCT e.USUBJID) AS N_AE_SUBJECTS
+	FROM adae as e
+	INNER JOIN adsl_final as f
+	ON e.USUBJID=f.USUBJID
+	WHERE f.SAFFL="Y"
+	GROUP BY e.ARM;
+QUIT;
+
+PROC PRINT DATA=ae_counts;
+RUN;
+	

@@ -1,0 +1,208 @@
+PROC SQL;
+	CREATE TABLE subject_counts AS
+		SELECT ARM,
+			COUNT(DISTINCT USUBJID) AS N
+		FROM adsl_final
+		GROUP BY ARM;
+QUIT;
+
+PROC PRINT DATA=subject_counts;
+RUN;
+
+/*AVERAGE AGE AND STANDARD DEVIATION*/
+
+PROC MEANS DATA=adsl_final NWAY;
+	CLASS ARM;
+	VAR AGE;
+	OUTPUT OUT=age_stats
+		MEAN=AGE_MEAN
+		STD=AGE_SD
+		N=AGE_N;
+RUN;
+
+PROC PRINT DATA=age_stats;
+RUN;
+
+PROC FREQ DATA=adsl_final;
+	TABLES ARM*SEX;
+RUN;
+
+DATA age_stats;
+	SET age_stats;
+	AGE_MEAN=ROUND(AGE_MEAN,0.01);
+	AGE_SD=ROUND(AGE_SD,0.01);
+RUN;
+
+PROC PRINT DATA=age_stats;
+RUN;
+
+PROC SQL;
+	CREATE TABLE sex_stats AS
+	SELECT ARM,
+		SUM(SEX="F") AS FEMALE_N,
+		SUM(SEX="M") AS MALE_N
+	FROM adsl_final
+	GROUP BY ARM;
+QUIT;
+
+PROC PRINT DATA=sex_stats;
+RUN;
+
+PROC SQL;
+	CREATE TABLE table1 AS
+	SELECT a.ARM,
+			a.N,
+			b.AGE_MEAN,
+			b.AGE_SD,
+			c.FEMALE_N,
+			c.MALE_N
+		FROM subject_counts AS a
+		LEFT JOIN age_stats AS b
+			ON a.ARM=b.ARM
+		LEFT JOIN sex_stats AS c
+			ON a.ARM=c.ARM;
+QUIT;
+
+PROC PRINT DATA=table1;
+RUN;
+
+DATA table_fmt;
+	SET table1;
+	
+	FEMALE_PCT=ROUND((FEMALE_N/N)*100,0.01);
+	MALE_PCT=ROUND((MALE_N/N)*100,0.01);
+	
+	FEMALE=CATX(" ",PUT(FEMALE_N,2.),
+				"(" || STRIP(PUT(FEMALE_PCT,5.2)) || "%)");
+	MALE=CATX(" ",PUT(MALE_N,2.),
+				"(" || STRIP(PUT(MALE_PCT,5.2)) || "%)");
+RUN;
+
+PROC PRINT DATA=table_fmt;
+RUN;
+
+DATA table1_final;
+	SET table_fmt;
+	
+	LENGTH AGE $20;
+	
+	AGE = CATX(" ",
+	PUT(AGE_MEAN, 5.2),
+	"(" || STRIP(PUT(AGE_SD, 5.2)) || ")"
+);
+RUN;
+
+PROC PRINT DATA=table1_final;
+RUN;
+
+PROC REPORT DATA=table1_final NOWD;
+TITLE1 "Table 1. Demographic and Baseline Characteristics";
+	COLUMN ARM N AGE FEMALE MALE;
+	
+	DEFINE ARM / DISPLAY "Treatment Group";
+	DEFINE N / DISPLAY "N";
+	DEFINE AGE / DISPLAY "Age, Mean (SD)";
+	DEFINE FEMALE/DISPLAY "Female, n(%)";
+	DEFINE MALE / DISPLAY "Male, n (%)";
+RUN;
+
+TITLE;
+FOOTNOTE;
+
+PROC SQL;
+	CREATE TABLE ae_summary AS
+	SELECT ARM,
+		COUNT(DISTINCT USUBJID) AS N_AE_SUBJECTS
+	FROM ADAE
+	GROUP BY ARM;
+QUIT;
+
+PROC PRINT DATA=ae_summary;
+RUN;
+
+PROC SQL;
+	CREATE TABLE ae_summary AS
+	SELECT a.ARM,
+		COUNT(DISTINCT a.USUBJID) AS N_AE_SUBJECTS,
+		b.N AS N_TOTAL,
+		CALCULATED N_AE_SUBJECTS / b.N*100 AS AE_PCT
+	FROM ADAE AS a
+	INNER JOIN subject_counts AS b
+		ON a.ARM=b.ARM
+	GROUP BY a.ARM, b.N;
+QUIT;
+
+PROC PRINT DATA=ae.summary;
+RUN;
+
+DATA ae_summary_fmt;
+	SET ae_summary;
+	
+	LENGTH AE_SUBJECTS $20;
+	
+	AE_PCT=ROUND(AE_PCT, 0.01);
+	
+	AE_SUBJECTS=CATX(" ",
+		PUT(N_AE_SUBJECTS, BEST.),
+		CATS("(", PUT(AE_PCT,5.2), "%)")
+	);
+RUN;
+
+PROC PRINT DATA=ae_summary_fmt;
+RUN;
+
+PROC REPORT DATA=ae_summary_fmt NOWD;
+	TITLE1 "Table 2. Summary of Adverse Events";
+	
+	COLUMN ARM N_TOTAL AE_SUBJECTS;
+	
+	DEFINE ARM/DISPLAY "Treatment Group";
+	DEFINE N_TOTAL/DISPLAY "Total Subjects";
+	DEFINE AE_SUBJECTS /DISPLAY "Subjects with AE, n(%)";
+	
+	FOOTNOTE1 "Subjects with at least one adverse event.";
+RUN;
+
+TITLE;
+FOOTNOTE;
+
+PROC CONTENTS DATA=ADAE;
+RUN;
+
+PROC PRINT DATA=ADAE;
+RUN;
+
+PROC FREQ DATA=adsl_final;
+	TABLES ARM*SAFFL;
+RUN;
+
+PROC SORT DATA=ADAE OUT=adae_sorted;
+	BY ARM USUBJID;
+RUN;
+
+PROC REPORT DATA=adae_sorted NOWD;
+	TITLE1 "Listing 1. Adverse Events";
+	
+	COLUMN ARM USUBJID AETERM AESEV AESER AEREL;
+	
+	DEFINE ARM/DISPLAY "Treatment Group";
+	DEFINE USUBJID/DISPLAY "Subject ID";
+	DEFINE AETERM/DISPLAY "Adverse Event";
+	DEFINE AESEV/DISPLAY "Severity";
+	DEFINE AESER/DISPLAY "Serious";
+	define AEREL/DISPLAY "Relationship to Treatment";
+RUN;
+
+TITLE;
+
+PROC SGPLOT DATA=age_stats;
+	TITLE1 "Figure 1. Mean Age by Treatment Group";
+	
+	VBAR ARM/RESPONSE=AGE_MEAN
+			DATALABEL;
+			
+	YAXIS LABEL="MEAN AGE (YEARS)";
+	XAXIS LABEL="TREATMENT GROUP";
+RUN;
+
+TITLE;
