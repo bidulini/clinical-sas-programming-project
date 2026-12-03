@@ -88,10 +88,15 @@ These datasets are educational examples and are not intended to represent fully 
 The project generates the following outputs:
 
 - **Table 1:** Demographic and Baseline Characteristics
+- ![Table 1](outputs/table1.png)
 - **Table 2:** Summary of Adverse Events
+- ![Table 2](outputs/table2.png)
 - **Listing 1:** Individual Adverse Events
+- ![AE Listing](outputs/AE_listing.png)
 - **Figure 1:** Mean Age by Treatment Group
+- ![Mean Age](outputs/figure1.png)
 - **Final Validation Summary:** Summary of validation checks
+- ![Validation Summary](outputs/validation.png)
 
 ## SAS Skills Demonstrated
 
